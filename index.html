@@ -32,8 +32,8 @@
  </div>
  <div class="card" id="optCard" style="display:none">
   <label>전유부분 구조·면적 표기:
-   <select id="optArea"><option value="split">구조 / 면적 분리 (사례1)</option><option value="joined">구조 및 면적 한 줄 (사례2)</option></select></label>
-  <label><input type="checkbox" id="optEnd" checked> 집합건물 끝에 '이상' 표기</label>
+   <select id="optArea"><option value="joined">구조 및 면적 한 줄 (사례2)</option><option value="split">구조 / 면적 분리 (사례1)</option></select></label>
+  <label><input type="checkbox" id="optEnd" checked> 맨 끝에 '이상' 한 번 표기</label>
   <label><input type="checkbox" id="optUid" checked> 고유번호 표기</label>
   <span style="font-size:12px;color:#777">※ 옵션을 바꾸면 아래 문구가 다시 만들어지며, 직접 수정한 내용은 사라집니다.</span>
  </div>
@@ -75,6 +75,7 @@ async function extractPage(page){
   const items=[];
   for(const t of tc.items){
     if(!t.str||!t.str.trim()) continue;
+    if(/^\s*(열\s*람\s*용?|열|람|용)\s*$/.test(t.str)) continue; /* 열람용 워터마크 */
     const m=pdfjsLib.Util.transform(vp.transform,t.transform);
     const fs=Math.hypot(m[2],m[3])||10;
     const x0=m[4], w=Math.abs(t.width*vp.scale);
@@ -160,7 +161,7 @@ function markStruck(page){
 }
 
 /* ====== 표제부 파싱 ====== */
-function norm(s){return s.replace(/m2|m²|㎡/g,'㎡');}
+function norm(s){return s.replace(/m2|m²|㎡/g,'㎡').replace(/(^|\s)열\s*람(\s*용)?(?=\s|$)/g,' ').replace(/\s+/g,' ').trim();}
 function groupLines(items){
   const a=items.slice().sort((p,q)=>(p.top-q.top)||(p.x0-q.x0));
   const lines=[];
@@ -235,7 +236,7 @@ function parseDoc(pages){
         r.cells[c]=groupLines(cells[c]).map(l=>{
           let st=0,tot=0; for(const i of l.items){ tot+=i.s.length; if(i.struck) st+=i.s.length; }
           return {t:norm(l.text),struck:st*2>=tot};
-        });
+        }).filter(l=>l.t);
       }
       r.numstruck=r.items.some(i=>i.col===0&&i.s===r.num&&i.struck);
     }
@@ -308,7 +309,7 @@ function buildText(doc,warn,opt){
       if(n===pieces.length-1&&extra.length) line+=' '+extra.join(' ');
       o.push(line);
     });
-    if(rd.length){ o.push('[도로명주소]'); o.push(rd.join(' ')); }
+    if(rd.length){ o.push('[도로명주소] '+rd.join(' ')); }
     areaJoin(desc).forEach(x=>o.push(x));
   } else if(k==='coll'){
     const R=T.bld||[]; const addr=latest(R,2,warn,'1동 소재지번');
@@ -316,16 +317,18 @@ function buildText(doc,warn,opt){
     o.push('1동의 건물의 표시');
     let name='';
     splitAddr(jb).forEach(pc=>{ o.push(pc[0]); if(pc[1]){ o.push(pc[1]); name=pc[1]; } });
-    if(rd.length){ o.push('[도로명주소]'); o.push(rd.join(' ')); }
+    if(rd.length){ o.push('[도로명주소] '+rd.join(' ')); }
     const U=T.unit||[]; const no=latest(U,2,warn,'건물번호').join(' ');
     const desc=latest(U,3,warn,'전유부분 건물내역');
     const md=/(제\s*[0-9A-Za-z가-힣-]+\s*동)\s*$/.exec(name);
     const dong=md?md[1].replace(/\s/g,'')+' ':'';
     const st=desc.filter(d=>d.indexOf('㎡')<0).join(' '), ar=desc.filter(d=>d.indexOf('㎡')>=0).join(' ');
+    o.push('');
     o.push('전유부분의 건물의 표시');
     o.push('건물의 번호 : '+dong+no+uidTxt.replace('[','[고유번호:'));
-    if(opt.area==='joined') o.push('구조 및 면적 : '+st+ar);
+    if(opt.area==='joined') o.push('구조 및 면적 : '+(st+' '+ar).trim());
     else { o.push('구조 : '+st); o.push('면적 : '+ar); }
+    o.push('');
     o.push('전유부분의 대지권의 표시'); o.push('토지의 표시');
     const S=groupBy(T.site||[],r=>{ const t=(r.cells[1]&&r.cells[1][0])?r.cells[1][0].t:''; const m=/^(\d+)\./.exec(t); return m?m[1]:r.num; });
     const Rt=groupBy(T.rights||[],r=>{ const t=(r.cells[1]&&r.cells[1][0])?r.cells[1][0].t:''; const m=/^(\d+)\s/.exec(t); return m?m[1]:r.num; });
@@ -338,10 +341,10 @@ function buildText(doc,warn,opt){
       if(rr){
         const ty=latest(rr,1,warn,'대지권종류').join(' ').replace(/^\d+\s*/,'').replace(/대지권$/,'');
         const ra=latest(rr,2,warn,'대지권비율').join(' ');
-        o.push('대지권의 종류: '+ty+'대지권의 비율: '+ra);
+        o.push('대지권의 종류: '+ty);
+        o.push('대지권의 비율: '+ra);
       } else warn.push('토지'+key+': 대지권의 표시(비율)를 찾지 못했습니다');
     });
-    if(opt.end) o.push('이상');
   } else {
     warn.push('문서 종류(토지/건물/집합건물)를 판별하지 못했습니다');
   }
@@ -377,7 +380,7 @@ function render(){
     h+='</details>';
     logs.push(h);
   }
-  $('out').value=parts.join('\n\n');
+  $('out').value=parts.join('\n\n')+((opts().end&&parts.length)?'\n\n이상':'');
   $('log').innerHTML=logs.join('');
   $('optCard').style.display=$('outCard').style.display=$('logCard').style.display=DOCS.length?'block':'none';
 }
