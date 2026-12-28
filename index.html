@@ -55,18 +55,8 @@
   <input type="file" id="file" accept="application/pdf,.pdf" multiple style="display:none">
   <div id="libmsg"></div>
  </section>
- <section class="card" id="optCard" style="display:none">
-  <h2><i>2</i>표기 옵션</h2>
-  <div class="opts">
-   <label>구조·면적
-    <select id="optArea"><option value="joined">한 줄 표기 (사례2)</option><option value="split">분리 표기 (사례1)</option></select></label>
-   <label><input type="checkbox" id="optEnd" checked> 맨 끝 '이상' 표기</label>
-   <label><input type="checkbox" id="optUid" checked> 고유번호 표기</label>
-  </div>
-  <p class="note">※ 옵션 변경 시 직접 수정한 내용 초기화</p>
- </section>
- <section class="card" id="outCard" style="display:none">
-  <h2><i>3</i>부동산의 표시 <small>직접 수정 가능</small></h2>
+  <section class="card" id="outCard" style="display:none">
+  <h2><i>2</i>부동산의 표시 <small>직접 수정 가능</small></h2>
   <textarea id="out" spellcheck="false"></textarea>
   <div class="bar">
    <button class="primary" id="bCopy">복사</button><button id="bPrint">인쇄 / PDF 저장</button><button id="bDoc">워드(.doc) 저장</button><button id="bTxt">텍스트(.txt) 저장</button>
@@ -384,7 +374,7 @@ function buildText(doc,warn,opt){
 const DOCS=[]; // {name,doc,pages}
 const $=id=>document.getElementById(id);
 function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
-function opts(){return {area:$('optArea').value,end:$('optEnd').checked,uid:$('optUid').checked};}
+function opts(){return {area:'joined',end:true,uid:true};}
 
 function render(){
   const parts=[], logs=[];
@@ -411,7 +401,7 @@ function render(){
   }
   $('out').value=parts.join('\n\n')+((opts().end&&parts.length)?'\n\n이상':'');
   $('log').innerHTML=logs.join('');
-  $('optCard').style.display=$('outCard').style.display=$('logCard').style.display=DOCS.length?'block':'none';
+  $('outCard').style.display=$('logCard').style.display=DOCS.length?'block':'none';
 }
 
 async function handleFiles(files){
@@ -435,7 +425,6 @@ $('file').addEventListener('change',e=>{handleFiles(e.target.files);e.target.val
 ['dragenter','dragover'].forEach(ev=>$('drop').addEventListener(ev,e=>{e.preventDefault();$('drop').classList.add('over');}));
 ['dragleave','drop'].forEach(ev=>$('drop').addEventListener(ev,e=>{e.preventDefault();$('drop').classList.remove('over');}));
 $('drop').addEventListener('drop',e=>handleFiles(e.dataTransfer.files));
-['optArea','optEnd','optUid'].forEach(id=>$(id).addEventListener('change',render));
 
 function flash(m){$('cmsg').textContent=m;setTimeout(()=>{$('cmsg').textContent='';},2500);}
 $('bCopy').addEventListener('click',()=>{
