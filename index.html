@@ -61,6 +61,7 @@
   <div id="drop" tabindex="0"><b>등기부 PDF를 끌어놓거나 클릭하여 선택</b><span>근저당권 설정 · 신탁 등기서면용</span></div>
   <input type="file" id="file" accept="application/pdf,.pdf" multiple style="display:none">
   <div id="libmsg"></div>
+  <div class="bar"><button id="bReset">초기화</button><span class="note">· 불러온 PDF, 입력값, 작성 문구 전체 삭제</span></div>
  </section>
   <section class="card" id="shareCard" style="display:none">
   <h2><i>2</i>설정할지분·의무자 <small>선택 입력</small></h2>
@@ -569,6 +570,18 @@ async function handleFiles(files){
   }
   render();
 }
+function resetAll(){
+  if((DOCS.length||$('out').value.trim())&&!confirm('불러온 PDF와 입력값, 작성 문구를 모두 지웁니다. 초기화할까요?')) return;
+  DOCS.length=0;
+  Object.keys(PROPS).forEach(k=>delete PROPS[k]);
+  PANEL_ORD=[];
+  ['bShare','bName','bRrn','bAddr'].forEach(id=>{$(id).value='';});
+  $('file').value='';
+  if(HAS_PDFJS) $('libmsg').innerHTML='';
+  $('out').value='';
+  render(); bulkCheck(); flash('초기화 완료');
+}
+$('bReset').addEventListener('click',resetAll);
 $('drop').addEventListener('click',()=>$('file').click());
 $('drop').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('file').click();}});
 $('file').addEventListener('change',e=>{const fl=Array.from(e.target.files);e.target.value='';handleFiles(fl);});
