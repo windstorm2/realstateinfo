@@ -40,6 +40,13 @@
  footer{max-width:960px;margin:0 auto 30px;padding:0 20px;font-size:12px;color:var(--sub)}
  #printOut{display:none}
  @media print{body>*:not(#printOut){display:none!important} #printOut{display:block;white-space:pre-wrap;font-family:"Batang","바탕",serif;font-size:12pt;line-height:1.7}}
+#shareCard .bulk{display:grid;grid-template-columns:11% 14% 18% 1fr auto;gap:6px;margin-bottom:10px}
+#shareCard input{width:100%;box-sizing:border-box;padding:5px 7px;border:1px solid #c4cad3;border-radius:2px;font:inherit;font-size:13px}
+#shareCard table.sh{width:100%;border-collapse:collapse}
+#shareCard table.sh th,#shareCard table.sh td{padding:4px 5px;border-bottom:1px solid #d9dde3;font-size:13px;text-align:left;vertical-align:middle}
+#shareCard small{color:#6b7280}
+#shareCard .note{margin:10px 0 0;font-size:12px;color:#6b7280;line-height:1.6}
+#bApply:disabled{opacity:.45;cursor:not-allowed}
 </style>
 </head>
 <body>
@@ -55,8 +62,16 @@
   <input type="file" id="file" accept="application/pdf,.pdf" multiple style="display:none">
   <div id="libmsg"></div>
  </section>
+  <section class="card" id="shareCard" style="display:none">
+  <h2><i>2</i>설정할지분·의무자 <small>선택 입력</small></h2>
+  <div class="bulk">
+   <input id="bShare" autocomplete="off" placeholder="지분 (예: 1/1)"><input id="bName" autocomplete="off" placeholder="성명"><input id="bRrn" autocomplete="off" placeholder="주민등록번호"><input id="bAddr" autocomplete="off" placeholder="주소"><button id="bApply" disabled>일괄 입력</button>
+  </div>
+  <table class="sh"><thead><tr><th style="width:15%">부동산</th><th style="width:11%">설정할지분</th><th style="width:14%">성명</th><th style="width:18%">주민등록번호</th><th>주소</th></tr></thead><tbody id="shareRows"></tbody></table>
+  <p class="note">· 지분 기본값 1/1 (집합건물은 공란)<br>· 의무자는 성명·주민등록번호·주소를 모두 입력한 경우만 표시<br>· 일괄 입력은 입력한 항목만 전체 부동산에 적용<br>· 입력값 변경 시 아래 문구를 새로 작성 (직접 수정한 내용 초기화)</p>
+ </section>
   <section class="card" id="outCard" style="display:none">
-  <h2><i>2</i>부동산의 표시 <small>직접 수정 가능</small></h2>
+  <h2><i>3</i>부동산의 표시 <small>직접 수정 가능</small></h2>
   <textarea id="out" spellcheck="false"></textarea>
   <div class="bar">
    <button class="primary" id="bCopy">복사</button><button id="bPrint">인쇄 / PDF 저장</button><button id="bDoc">워드(.doc) 저장</button><button id="bTxt">텍스트(.txt) 저장</button>
@@ -446,15 +461,79 @@ const $=id=>document.getElementById(id);
 function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
 function opts(){return {area:'joined',end:true,uid:true};}
 
+/* ====== 부동산 목록·지분·의무자 ====== */
+const PROPS={}; let PANEL_ORD=[];
+const qa=v=>esc(String(v)).replace(/"/g,'&quot;');
+function propList(){
+  const seen=new Set(), L=[];
+  DOCS.forEach(d=>{ const u=d.doc.uid||('f:'+d.name); d.dup=seen.has(u); if(!d.dup){ seen.add(u); L.push(d); } });
+  return L;
+}
+function propInfo(){
+  const L=propList();
+  L.forEach(d=>{ const t=buildText(d.doc,[],Object.assign(opts(),{no:0}));
+    d.k=/^토지고유번호/.test(t)?'토지':/^건물고유번호/.test(t)?'건물':'집합건물'; });
+  const sep=L.length>=3;
+  const ord=sep?L.map((d,i)=>[d,i]).sort((a,b)=>((a[0].k==='토지')-(b[0].k==='토지'))||(a[1]-b[1])).map(x=>x[0]):L;
+  return {ord:ord,sep:sep};
+}
+function pget(d){ const u=d.doc.uid||('f:'+d.name); return PROPS[u]||(PROPS[u]={share:d.k==='집합건물'?'':'1/1',name:'',rrn:'',addr:''}); }
+function shareLines(d,pad){
+  const p=pget(d), o=[], sh=p.share.trim(), n=p.name.trim(), r=p.rrn.trim(), a=p.addr.trim();
+  if(sh) o.push(pad+'(설정할지분 또는 담보할권리) '+sh);
+  if(n&&r&&a) o.push(pad+'(의무자)'+n+' '+r+' '+a);
+  return o;
+}
+function renderText(){
+  const info=propInfo(), sep=info.sep, parts=[];
+  info.ord.forEach((d,i)=>{
+    let t=buildText(d.doc,[],Object.assign(opts(),{no:i+1}));
+    t=t.replace(/^([ \t]*)부속건물[ \t]+(\S.*)$/gm,'$1부속건물\n$1$2');
+    let lines=t.split('\n');
+    if(sep&&d.k!=='집합건물'){
+      const m=/^(토지|건물)고유번호(\[.*\])\s*$/.exec(lines[0]);
+      const ind=l=>l?'   '+l:l;
+      lines=m?[(i+1)+'. '+m[1],' 고유번호'+m[2]].concat(lines.slice(1).map(ind)):[(i+1)+'. '+d.k].concat(lines.map(ind));
+    }
+    parts.push(lines.concat(shareLines(d,sep?'   ':'')).join('\n'));
+  });
+  let out=parts.join('\n\n');
+  if(sep) out='별지 기재와 같음\n\n\n별지(부동산의 표시)\n\n'+out;
+  if(parts.length) out+='\n\n이상';
+  $('out').value=out;
+}
+function buildPanel(){
+  PANEL_ORD=propInfo().ord;
+  $('shareRows').innerHTML=PANEL_ORD.map((d,i)=>{
+    const p=pget(d);
+    const inp=(f,ph)=>'<td><input autocomplete="off" data-i="'+i+'" data-f="'+f+'" placeholder="'+ph+'" value="'+qa(p[f])+'"></td>';
+    return '<tr><td>'+(i+1)+'. '+d.k+'<br><small>'+esc(d.doc.uid||d.name)+'</small></td>'+inp('share','1/1')+inp('name','성명')+inp('rrn','주민등록번호')+inp('addr','주소')+'</tr>';
+  }).join('');
+}
+function bulkVals(){ return {share:$('bShare').value.trim(),name:$('bName').value.trim(),rrn:$('bRrn').value.trim(),addr:$('bAddr').value.trim()}; }
+function bulkCheck(){ const v=bulkVals(); $('bApply').disabled=!(v.share||v.name||v.rrn||v.addr); }
+function bulkApply(){
+  const v=bulkVals();
+  PANEL_ORD.forEach(d=>{ const p=pget(d); Object.keys(v).forEach(k=>{ if(v[k]) p[k]=v[k]; }); });
+  buildPanel(); renderText();
+}
+['bShare','bName','bRrn','bAddr'].forEach(id=>$(id).addEventListener('input',bulkCheck));
+$('bApply').addEventListener('click',bulkApply);
+$('shareRows').addEventListener('input',e=>{
+  const t=e.target; if(!t.dataset||!t.dataset.f) return;
+  pget(PANEL_ORD[+t.dataset.i])[t.dataset.f]=t.value; renderText();
+});
+
 function render(){
-  const parts=[], logs=[];
+  propList();
+  const logs=[];
   for(const d of DOCS){
     const warn=[];
-    const txt=buildText(d.doc,warn,Object.assign(opts(),{no:DOCS.indexOf(d)+1}));
-    parts.push(txt);
+    buildText(d.doc,warn,Object.assign(opts(),{no:1}));
     let h='<details open><summary><b>'+esc(d.name)+'</b> · 종류 '+(d.doc.kind||'?')+' / 고유번호 '+(d.doc.uid||'?')+' / 말소선 '+d.nStrike+'개</summary>';
+    if(d.dup) h+='<div class="warn">⚠ 고유번호 중복 - 문구에서 제외</div>';
     warn.forEach(w=>{h+='<div class="warn">⚠ '+esc(w)+'</div>';});
-    if(!warn.length) h+='<div class="ok">이상 없음</div>';
+    if(!warn.length&&!d.dup) h+='<div class="ok">이상 없음</div>';
     for(const ty of Object.keys(d.doc.tables)){
       h+='<div style="margin-top:6px"><b>'+ty+'</b> 표 · 취소선 = 말소</div><table class="d"><tr><th>표시번호</th><th>칸별 내용</th></tr>';
       for(const r of d.doc.tables[ty]){
@@ -469,9 +548,9 @@ function render(){
     h+='</details>';
     logs.push(h);
   }
-  $('out').value=parts.join('\n\n')+((opts().end&&parts.length)?'\n\n이상':'');
   $('log').innerHTML=logs.join('');
-  $('outCard').style.display=$('logCard').style.display=DOCS.length?'block':'none';
+  $('outCard').style.display=$('logCard').style.display=$('shareCard').style.display=DOCS.length?'block':'none';
+  buildPanel(); renderText();
 }
 
 async function handleFiles(files){
