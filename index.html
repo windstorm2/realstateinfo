@@ -481,8 +481,10 @@ function propInfo(){
 function pget(d){ const u=d.doc.uid||('f:'+d.name); return PROPS[u]||(PROPS[u]={share:d.k==='집합건물'?'':'1/1',name:'',rrn:'',addr:''}); }
 function shareLines(d,pad){
   const p=pget(d), o=[], sh=p.share.trim(), n=p.name.trim(), r=p.rrn.trim(), a=p.addr.trim();
-  if(sh) o.push(pad+'(설정할지분 또는 담보할권리) '+sh);
-  if(n&&r&&a) o.push(pad+'(의무자)'+n+' '+r+' '+a);
+  const ob=(n&&r&&a)?(n+' '+r+' '+a):'';
+  if(sh&&ob){ o.push(pad+'(설정할지분 또는 담보할권리)'); o.push(pad+'(의무자)'+ob+' '+sh); }
+  else if(sh) o.push(pad+'(설정할지분 또는 담보할권리) '+sh);
+  else if(ob) o.push(pad+'(의무자)'+ob);
   return o;
 }
 function renderText(){
