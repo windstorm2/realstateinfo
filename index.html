@@ -276,21 +276,29 @@ function latest(rows,col,warn,label){
   warn.push(label+': 값 없음'); return [];
 }
 const SIDO_SPLIT=/(?=(?:서울특별시|부산광역시|대구광역시|인천광역시|광주광역시|대전광역시|울산광역시|세종특별자치시|경기도|강원특별자치도|강원도|충청북도|충청남도|전북특별자치도|전라북도|전라남도|경상북도|경상남도|제주특별자치도))/;
+function clean(x){return x.replace(/^[,\s]+|[,\s]+$/g,'');}
+const RE_FULL=/^(.*?(?:동|리|가|읍|면|로|길))\s*((?:산\s*)?\d+(?:-\d+)?(?:\s*,\s*(?:산\s*)?\d+(?:-\d+)?)*)\s*(.*)$/;
+const RE_NUM=/^((?:산\s*)?\d+(?:-\d+)?(?:\s*,\s*(?:산\s*)?\d+(?:-\d+)?)*)\s*(.*)$/;
 function splitAddr(lines){
-  const j=lines.join(' ').trim(); const out=[];
-  j.split(SIDO_SPLIT).map(x=>x.trim()).filter(Boolean).forEach(pt=>{
-    const m=/^(.*?(?:동|리|가|읍|면|로|길))\s*((?:산\s*)?\d+(?:-\d+)?(?:\s*,\s*(?:산\s*)?\d+(?:-\d+)?)*)\s*(.*)$/.exec(pt);
-    if(!m){ out.push([pt,'']); return; }
-    const ls=m[2].split(/\s*,\s*/);
-    ls.forEach((x,n)=>out.push([m[1]+' '+x.replace(/^산\s*/,'산 ').trim(), n===ls.length-1?m[3]:'']));
+  const j=lines.join(' ').replace(/\s+,/g,',').replace(/\s+/g,' ').trim(); const out=[]; let base='';
+  j.split(SIDO_SPLIT).map(clean).filter(Boolean).forEach(pt=>{
+    let pre,nums,rest,m;
+    if(base&&/^(산\s*)?\d/.test(pt)&&(m=RE_NUM.exec(pt))){ pre=base; nums=m[1]; rest=m[2]; }
+    else if((m=RE_FULL.exec(pt))){ base=m[1]; pre=m[1]; nums=m[2]; rest=m[3]; }
+    else { out.push([pt,'']); return; }
+    const ls=nums.split(/\s*,\s*/); rest=clean(rest);
+    ls.forEach((x,n)=>out.push([pre+' '+x.replace(/^산\s*/,'산 ').trim(), n===ls.length-1?rest:'']));
   });
   return out;
 }
 function roadSplit(lines){
   for(let i=0;i<lines.length;i++){
-    if(lines[i].indexOf('도로명주소')>=0){
-      const rest=lines[i].replace(/\[?도로명주소\]?/,'').trim();
-      return [lines.slice(0,i),(rest?[rest]:[]).concat(lines.slice(i+1))];
+    const k=lines[i].indexOf('도로명주소');
+    if(k>=0){
+      const pre=lines[i].slice(0,k).replace(/\[\s*$/,'').trim();
+      const rest=lines[i].slice(k+5).replace(/^\s*\]?/,'').trim();
+      const before=lines.slice(0,i); if(pre) before.push(pre);
+      return [before,(rest?[rest]:[]).concat(lines.slice(i+1))];
     }
   }
   return [lines,[]];
@@ -312,10 +320,18 @@ function groupBy(rows,keyFn){
   for(const r of rows){ const k=keyFn(r); if(!m.has(k)) m.set(k,[]); m.get(k).push(r); }
   return m;
 }
+function splitMarks(lines,re){
+  const out=[];
+  for(const l of lines){
+    const ps=l.t.split(re).map(x=>x.trim()).filter(Boolean);
+    (ps.length?ps:[l.t]).forEach(p=>out.push({t:p,struck:l.struck}));
+  }
+  return out;
+}
 function lotEntries(rows,warn){
   const M=new Map();
   for(const r of rows){
-    const c1=r.cells[1]||[], c2=r.cells[2]||[], c3=r.cells[3]||[];
+    const c1=splitMarks(r.cells[1]||[],/\s+(?=\d+\.(?:\s|[^\d\s]))/), c2=r.cells[2]||[], c3=r.cells[3]||[];
     const ents=[];
     for(const l of c1){
       const m=/^(\d+)\.\s*(.*)$/.exec(l.t);
@@ -342,7 +358,7 @@ function lotEntries(rows,warn){
 function rightEntries(rows,warn){
   const M=new Map();
   for(const r of rows){
-    const c1=r.cells[1]||[], c2=r.cells[2]||[];
+    const c1=splitMarks(r.cells[1]||[],/\s+(?=\d+\s*[가-힣])/), c2=r.cells[2]||[];
     const ents=[];
     for(const l of c1){ const m=/^(\d+)\s*(\S.*)?$/.exec(l.t); if(m) ents.push({no:m[1],ty:(m[2]||'').replace(/대지권$/,'').trim(),struck:l.struck}); }
     const rt=(c2.map(l=>l.t).join(' ').match(/\d[\d,]*\s*분의\s*[\d.,]+/g)||[]).map(x=>x.replace(/\s*분의\s*/,'분의 '));
@@ -382,9 +398,11 @@ function buildText(doc,warn,opt){
   } else if(k==='coll'){
     const R=T.bld||[]; const addr=latest(R,2,warn,'1동 소재지번');
     const sp=roadSplit(addr), jb=sp[0], rd=sp[1];
-    o.push('1동의 건물의 표시');
+    const num=opt.no?(opt.no+'. '):'', pad=opt.no?'   ':'';
+    o.push(num+'1동의 건물의 표시');
     let name='';
-    splitAddr(jb).forEach(pc=>{ o.push(pc[0]); if(pc[1]){ o.push(pc[1]); name=pc[1]; } });
+    splitAddr(jb).forEach(pc=>{ o.push(pc[0]); if(pc[1]) name=pc[1]; });
+    if(name) o.push(name);
     if(rd.length){ o.push('[도로명주소] '+rd.join(' ')); }
     const U=T.unit||[]; const no=latest(U,2,warn,'건물번호').join(' ');
     const desc=latest(U,3,warn,'전유부분 건물내역');
@@ -393,9 +411,8 @@ function buildText(doc,warn,opt){
     const st=desc.filter(d=>d.indexOf('㎡')<0).join(' '), ar=desc.filter(d=>d.indexOf('㎡')>=0).join(' ');
     o.push('');
     o.push('전유부분의 건물의 표시');
-    o.push('건물의 번호 : '+dong+no+uidTxt.replace('[','[고유번호:'));
-    if(opt.area==='joined') o.push('구조 및 면적 : '+(st+' '+ar).trim());
-    else { o.push('구조 : '+st); o.push('면적 : '+ar); }
+    o.push(num+'건물의 번호 : '+dong+no+uidTxt.replace('[','[고유번호:'));
+    o.push(pad+'구조 및 면적 : '+(st+' '+ar).trim());
     o.push('');
     o.push('전유부분의 대지권의 표시'); o.push('토지의 표시');
     const lots=lotEntries(T.site||[],warn), rts=rightEntries(T.rights||[],warn);
@@ -405,10 +422,9 @@ function buildText(doc,warn,opt){
       list=lots.filter(l=>rts.has(l.no));
       lots.filter(l=>!rts.has(l.no)).forEach(l=>warn.push('토지'+l.no+': 대지권 없음 - 제외'));
     } else if(lots.length) warn.push('대지권의 표시 미확인 - 전체 토지 표기');
-    const multi=list.length>1, ind=multi?'  ':'';
+    const ind=list.length>1?'   ':'';
     list.forEach(l=>{
-      if(multi){ o.push(l.no+'.'+l.addr); o.push(ind+(l.j+' '+l.a).trim()); }
-      else o.push((l.no+'.'+l.addr+' '+l.j+' '+l.a).trim());
+      o.push((l.no+'.'+l.addr+' '+(l.j+' '+l.a).trim()).trim());
       if(!l.j) warn.push('토지'+l.no+': 지목 값 없음');
       if(!l.a) warn.push('토지'+l.no+': 면적 값 없음');
       const rr=rts.get(l.no);
@@ -434,7 +450,7 @@ function render(){
   const parts=[], logs=[];
   for(const d of DOCS){
     const warn=[];
-    const txt=buildText(d.doc,warn,opts());
+    const txt=buildText(d.doc,warn,Object.assign(opts(),{no:DOCS.indexOf(d)+1}));
     parts.push(txt);
     let h='<details open><summary><b>'+esc(d.name)+'</b> · 종류 '+(d.doc.kind||'?')+' / 고유번호 '+(d.doc.uid||'?')+' / 말소선 '+d.nStrike+'개</summary>';
     warn.forEach(w=>{h+='<div class="warn">⚠ '+esc(w)+'</div>';});
