@@ -490,12 +490,12 @@ function renderText(){
     let t=buildText(d.doc,[],Object.assign(opts(),{no:i+1}));
     t=t.replace(/^([ \t]*)부속건물[ \t]+(\S.*)$/gm,'$1부속건물\n$1$2');
     let lines=t.split('\n');
-    if(sep&&d.k!=='집합건물'){
+    if(d.k!=='집합건물'){
       const m=/^(토지|건물)고유번호(\[.*\])\s*$/.exec(lines[0]);
       const ind=l=>l?'   '+l:l;
       lines=m?[(i+1)+'. '+m[1],' 고유번호'+m[2]].concat(lines.slice(1).map(ind)):[(i+1)+'. '+d.k].concat(lines.map(ind));
     }
-    parts.push(lines.concat(shareLines(d,sep?'   ':'')).join('\n'));
+    parts.push(lines.concat(shareLines(d,(sep||d.k!=='집합건물')?'   ':'')).join('\n'));
   });
   let out=parts.join('\n\n');
   if(sep) out='별지 기재와 같음\n\n\n별지(부동산의 표시)\n\n'+out;
