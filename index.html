@@ -554,6 +554,7 @@ function render(){
 }
 
 async function handleFiles(files){
+  files=Array.from(files||[]); /* FileList는 value 초기화 시 비워지므로 먼저 복사 */
   if(!HAS_PDFJS){ alert('pdf.min.js, pdf.worker.min.js를 HTML과 같은 폴더에 둘 것'); return; }
   for(const f of files){
     if(!/\.pdf$/i.test(f.name)) continue;
@@ -570,7 +571,7 @@ async function handleFiles(files){
 }
 $('drop').addEventListener('click',()=>$('file').click());
 $('drop').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('file').click();}});
-$('file').addEventListener('change',e=>{handleFiles(e.target.files);e.target.value='';});
+$('file').addEventListener('change',e=>{const fl=Array.from(e.target.files);e.target.value='';handleFiles(fl);});
 ['dragenter','dragover'].forEach(ev=>$('drop').addEventListener(ev,e=>{e.preventDefault();$('drop').classList.add('over');}));
 ['dragleave','drop'].forEach(ev=>$('drop').addEventListener(ev,e=>{e.preventDefault();$('drop').classList.remove('over');}));
 $('drop').addEventListener('drop',e=>handleFiles(e.dataTransfer.files));
